@@ -28,7 +28,9 @@ Sources/VoxKey/
 - **StatusBarController** owns the `NSStatusItem` + a single `.transient` `NSPopover` hosting
   `MainPopoverView`. Settings and About are **in-popover screens**, not separate windows.
 - **PasteInjector** synthesizes ⌘V via `CGEvent` (requires Accessibility) and restores the previous
-  clipboard; "Type as I speak" types live with CGEvents instead.
+  clipboard. Nothing is typed into the target app while the hotkey is held.
+- **DictationOverlayController** shows the live preview in a floating, non-activating bubble
+  (near the caret, or low in the active window); **DictationOverlayLayout** is its pure geometry.
 - **HardwareRecommender** picks the first-run model: Whisper Base on Intel, Parakeet v2 for
   English-only users on Apple Silicon, Parakeet v3 otherwise.
 
@@ -55,7 +57,7 @@ swift run                       # build + launch (dev only)
 ## Permissions
 
 Needs **Microphone** (recording) and **Accessibility** (global hotkey + paste). Granted via
-Settings/onboarding. Deep-link: `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`.
+Settings/onboarding. Deep-link: `x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility`.
 Bundle id `com.georgecristea.VoxKey`. To test a cold-start grant flow:
 `tccutil reset All com.georgecristea.VoxKey` (quit the app first), then relaunch.
 

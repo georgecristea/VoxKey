@@ -37,6 +37,8 @@ final class AppState: ObservableObject {
     @Published private(set) var recordingElapsed: TimeInterval = 0
     /// Live transcript shown while streaming dictation (volatile + confirmed text).
     @Published private(set) var partialText: String = ""
+    /// True once the microphone is running (models may still be loading when recording starts).
+    @Published private(set) var isListening = false
     /// Model currently being loaded into memory (warmed onto the engine). Drives the
     /// "loading…" progress indicator in the model list.
     @Published private(set) var loadingModelID: String?
@@ -52,8 +54,6 @@ final class AppState: ObservableObject {
     private var hotkeyEngine: MUKHotkeyEngine?
     private let streamer = DictationStreamer()
     private var onboardingWindowController: OnboardingWindowController?
-    /// Text already inserted into the focused app during live typing (for incremental diffs).
-    private var lastTypedText = ""
     private var meterTask: Task<Void, Never>?
     private var recordingStart: Date?
 
@@ -177,7 +177,8 @@ final class AppState: ObservableObject {
     }
 
     func beginCapture() {
-        guard !dictationPaused else { return }
+        // A press during the final pass would be overwritten by that pass finishing.
+        guard !dictationPaused, captureState != .transcribing else { return }
         refreshPermissions()
         guard microphonePermission == .granted else {
             captureState = .error
@@ -193,10 +194,10 @@ final class AppState: ObservableObject {
         }
 
         partialText = ""
-        lastTypedText = ""
+        isListening = false
         captureState = .recording
         startMetering()
-        lastMessage = MUKStatusMessage("Listening… release \(hotkeyLabel) to \(settings.liveTyping ? "stop" : "paste").")
+        lastMessage = MUKStatusMessage("Listening… release \(hotkeyLabel) to paste.")
         Task { await beginStreaming() }
     }
 
@@ -212,6 +213,8 @@ final class AppState: ObservableObject {
             // The user may have released the key while models were loading.
             if captureState != .recording {
                 await streamer.cancel()
+            } else {
+                isListening = true
             }
         } catch {
             stopMetering()
@@ -230,33 +233,15 @@ final class AppState: ObservableObject {
     func cancelCapture() {
         stopMetering()
         partialText = ""
-        if settings.liveTyping, !lastTypedText.isEmpty {
-            pasteInjector.deleteBackward(lastTypedText.count)
-        }
-        lastTypedText = ""
         Task { await streamer.cancel() }
         captureState = .idle
         showMessage("Recording canceled.")
     }
 
     private func handlePartial(_ text: String) {
-        // Partials can arrive after release; typing them then would duplicate text.
-        guard captureState == .recording else { return }
+        // The last partials arrive just after release, while the final pass runs.
+        guard captureState == .recording || captureState == .transcribing else { return }
         partialText = text
-        if settings.liveTyping {
-            applyLiveText(text)
-        }
-    }
-
-    /// Reconciles the focused app's text to `newText` by deleting the changed tail and
-    /// typing the new suffix — the standard live-dictation incremental update.
-    private func applyLiveText(_ newText: String) {
-        let common = lastTypedText.commonPrefix(with: newText)
-        let deleteCount = lastTypedText.count - common.count
-        let toType = String(newText.dropFirst(common.count))
-        if deleteCount > 0 { pasteInjector.deleteBackward(deleteCount) }
-        if !toType.isEmpty { pasteInjector.typeText(toType) }
-        lastTypedText = newText
     }
 
     func setDictationTestActive(_ active: Bool) {
@@ -312,11 +297,6 @@ final class AppState: ObservableObject {
         showMessage(enabled ? "Return after dictation enabled." : "Return after dictation disabled.")
     }
 
-    func setLiveTyping(_ enabled: Bool) {
-        settings.setLiveTyping(enabled)
-        showMessage(enabled ? "Live typing enabled." : "Live typing disabled.")
-    }
-
     func setStreamingLatencyMs(_ value: Int) {
         settings.setStreamingLatencyMs(value)
         Task { try? await streamer.prepare(chunkSizeMs: value, modelsRoot: modelsRoot()) }
@@ -343,10 +323,6 @@ final class AppState: ObservableObject {
             }
             partialText = ""
             guard !text.isEmpty else {
-                if settings.liveTyping, !lastTypedText.isEmpty {
-                    pasteInjector.deleteBackward(lastTypedText.count)
-                }
-                lastTypedText = ""
                 captureState = .idle
                 showMessage("No speech detected.", tone: .warning)
                 return
@@ -354,19 +330,7 @@ final class AppState: ObservableObject {
             if isDictationTestActive {
                 latestDictation = DictationOutput(text: settings.sendEnterAfterDictation ? "\(text)\n" : text)
             }
-            if settings.liveTyping {
-                applyLiveText(text)  // reconcile to the authoritative final transcript
-                lastTypedText = ""
-                if settings.sendEnterAfterDictation {
-                    // Let the typed text and the just-released hotkey settle before Return,
-                    // otherwise the Return races the keystrokes and is dropped intermittently.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                        self.pasteInjector.sendReturn()
-                    }
-                }
-            } else {
-                try pasteInjector.paste(text, sendEnterAfterPaste: settings.sendEnterAfterDictation)
-            }
+            try pasteInjector.paste(text, sendEnterAfterPaste: settings.sendEnterAfterDictation)
             captureState = .pasted
             showMessage("Dictated \(text.count) characters using \(selectedModel.displayName).", tone: .success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
@@ -376,7 +340,6 @@ final class AppState: ObservableObject {
             }
         } catch {
             partialText = ""
-            lastTypedText = ""
             captureState = .error
             showMessage(error.localizedDescription, tone: .error)
         }
@@ -410,7 +373,7 @@ final class AppState: ObservableObject {
     }
 
     private func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility") else {
             return
         }
         NSWorkspace.shared.open(url)

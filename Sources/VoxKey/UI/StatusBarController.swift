@@ -22,8 +22,11 @@ final class StatusBarController: NSObject {
         popover.delegate = self
 
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "VoxKey")
-            button.image?.isTemplate = true
+            // Brand purple instead of a template image, so the icon is easy to spot in the bar.
+            let purple = NSImage.SymbolConfiguration(paletteColors: [NSColor(MUKTheme.brand.accentSecondary)])
+            button.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "VoxKey")?
+                .withSymbolConfiguration(purple)
+            button.image?.isTemplate = false
             button.action = #selector(togglePopover(_:))
             button.target = self
         }

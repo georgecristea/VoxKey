@@ -7,7 +7,6 @@ struct SettingsView: View {
 
     @State private var launchAtLogin: Bool
     @State private var sendEnterAfterDictation: Bool
-    @State private var liveTyping: Bool
     @State private var streamingLatencyMs: Int
     @State private var dictationLanguage: String
 
@@ -16,7 +15,6 @@ struct SettingsView: View {
         self.onShowAbout = onShowAbout
         _launchAtLogin = State(initialValue: appState.launchAtLoginManager.isEnabled)
         _sendEnterAfterDictation = State(initialValue: appState.settings.sendEnterAfterDictation)
-        _liveTyping = State(initialValue: appState.settings.liveTyping)
         _streamingLatencyMs = State(initialValue: appState.settings.streamingLatencyMs)
         _dictationLanguage = State(initialValue: appState.settings.dictationLanguage)
     }
@@ -78,24 +76,6 @@ struct SettingsView: View {
                     Toggle("", isOn: launchBinding)
                         .labelsHidden()
                         .toggleStyle(.switch)
-                }
-
-                MUKSettingsRow(
-                    title: "Type as I speak",
-                    detail: "Insert text live while dictating instead of pasting on release.",
-                    systemImage: "character.cursor.ibeam")
-                {
-                    Toggle("", isOn: liveTypingBinding)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-
-                if liveTyping {
-                    Text("Live text may skip punctuation as you speak — it's corrected when you finish dictating.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 6)
                 }
 
                 MUKSettingsRow(
@@ -167,7 +147,6 @@ struct SettingsView: View {
             appState.refreshPermissions()
             launchAtLogin = appState.launchAtLoginManager.isEnabled
             sendEnterAfterDictation = appState.settings.sendEnterAfterDictation
-            liveTyping = appState.settings.liveTyping
             streamingLatencyMs = appState.settings.streamingLatencyMs
             dictationLanguage = appState.settings.dictationLanguage
         }
@@ -212,16 +191,6 @@ struct SettingsView: View {
             set: { newValue in
                 appState.setSendEnterAfterDictation(newValue)
                 sendEnterAfterDictation = appState.settings.sendEnterAfterDictation
-            }
-        )
-    }
-
-    private var liveTypingBinding: Binding<Bool> {
-        Binding(
-            get: { liveTyping },
-            set: { newValue in
-                appState.setLiveTyping(newValue)
-                liveTyping = appState.settings.liveTyping
             }
         )
     }

@@ -25,44 +25,6 @@ final class PasteInjector {
         }
     }
 
-    /// Types arbitrary text at the cursor (used for live, as-you-speak insertion).
-    /// Uses a private event source and clears flags so the modifier keys the user is
-    /// physically holding for push-to-talk (e.g. Fn+Control) don't corrupt the keystrokes.
-    func typeText(_ text: String) {
-        guard !text.isEmpty, AXIsProcessTrusted() else { return }
-        let source = CGEventSource(stateID: .privateState)
-        let utf16 = Array(text.utf16)
-        utf16.withUnsafeBufferPointer { buffer in
-            guard let base = buffer.baseAddress else { return }
-            let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
-            down?.flags = []
-            down?.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: base)
-            down?.post(tap: .cghidEventTap)
-            let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
-            up?.flags = []
-            up?.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: base)
-            up?.post(tap: .cghidEventTap)
-        }
-    }
-
-    /// Sends `count` backspaces (used to replace volatile live text as it's revised).
-    func deleteBackward(_ count: Int) {
-        guard count > 0, AXIsProcessTrusted() else { return }
-        let source = CGEventSource(stateID: .privateState)
-        for _ in 0..<count {
-            let down = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: true)
-            down?.flags = []
-            down?.post(tap: .cghidEventTap)
-            let up = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: false)
-            up?.flags = []
-            up?.post(tap: .cghidEventTap)
-        }
-    }
-
-    func sendReturn() {
-        sendReturnKey()
-    }
-
     private func sendPasteShortcut() {
         let source = CGEventSource(stateID: .hidSystemState)
         let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true)

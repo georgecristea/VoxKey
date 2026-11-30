@@ -6,6 +6,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var appState: AppState?
     private var statusBarController: StatusBarController?
+    private var dictationOverlay: DictationOverlayController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         MUKTheme.brand = MUKBrand(
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let statusBarController = StatusBarController(appState: state)
         self.appState = state
         self.statusBarController = statusBarController
+        dictationOverlay = DictationOverlayController(appState: state)
         state.start()
     }
 

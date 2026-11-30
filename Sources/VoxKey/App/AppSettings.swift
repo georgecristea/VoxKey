@@ -5,8 +5,6 @@ final class AppSettings: ObservableObject {
     @Published private(set) var selectedModelID: String
     @Published private(set) var launchAtLogin: Bool
     @Published private(set) var sendEnterAfterDictation: Bool
-    /// Insert transcribed text into the focused app live while dictating (vs. paste on release).
-    @Published private(set) var liveTyping: Bool
     /// Live-preview streaming chunk size in milliseconds (160 = snappiest, 320 = balanced, 1280 = steadiest).
     @Published private(set) var streamingLatencyMs: Int
     /// Spoken-language code for multilingual models ("auto" = detect, "en", "sv", …).
@@ -22,7 +20,6 @@ final class AppSettings: ObservableObject {
         static let selectedModelID = "selectedModelID"
         static let launchAtLogin = "launchAtLogin"
         static let sendEnterAfterDictation = "sendEnterAfterDictation"
-        static let liveTyping = "liveTyping"
         static let streamingLatencyMs = "streamingLatencyMs"
         static let dictationLanguage = "dictationLanguage"
         static let dictationPaused = "dictationPaused"
@@ -38,7 +35,6 @@ final class AppSettings: ObservableObject {
             Key.selectedModelID: SpeechModel.defaultID,
             Key.launchAtLogin: false,
             Key.sendEnterAfterDictation: false,
-            Key.liveTyping: false,
             Key.streamingLatencyMs: 320,
             Key.dictationLanguage: DictationLanguage.defaultCode,
             Key.dictationPaused: false,
@@ -47,7 +43,6 @@ final class AppSettings: ObservableObject {
         selectedModelID = defaults.string(forKey: Key.selectedModelID) ?? SpeechModel.defaultID
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
         sendEnterAfterDictation = defaults.bool(forKey: Key.sendEnterAfterDictation)
-        liveTyping = defaults.bool(forKey: Key.liveTyping)
         streamingLatencyMs = defaults.integer(forKey: Key.streamingLatencyMs)
         dictationLanguage = defaults.string(forKey: Key.dictationLanguage) ?? DictationLanguage.defaultCode
         dictationPaused = defaults.bool(forKey: Key.dictationPaused)
@@ -81,11 +76,6 @@ final class AppSettings: ObservableObject {
     func setSendEnterAfterDictation(_ enabled: Bool) {
         sendEnterAfterDictation = enabled
         defaults.set(enabled, forKey: Key.sendEnterAfterDictation)
-    }
-
-    func setLiveTyping(_ enabled: Bool) {
-        liveTyping = enabled
-        defaults.set(enabled, forKey: Key.liveTyping)
     }
 
     func setStreamingLatencyMs(_ value: Int) {

@@ -107,7 +107,8 @@ final class DictationStreamer {
 
     /// Stops capture and returns the captured 16 kHz mono samples for the accurate final pass.
     func finish() async -> [Float] {
-        guard isRunning else { return capturedSamples }
+        // Released before the mic started: capturedSamples still holds the previous dictation.
+        guard isRunning else { return [] }
         isRunning = false
         teardownAudio()
         inputContinuation?.finish()
