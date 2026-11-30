@@ -56,6 +56,8 @@ final class AppState: ObservableObject {
     private var onboardingWindowController: OnboardingWindowController?
     private var meterTask: Task<Void, Never>?
     private var recordingStart: Date?
+    /// Once per launch, so a second request can't wipe a grant the user is just switching on.
+    private var didResetAccessibility = false
 
     init() {
         dictationPaused = settings.dictationPaused
@@ -167,6 +169,10 @@ final class AppState: ObservableObject {
 
     func requestAccessibilityPermission() {
         refreshPermissions()
+        if accessibilityPermission != .granted, !didResetAccessibility {
+            didResetAccessibility = true
+            resetStaleAccessibilityGrant()
+        }
         MUKPermissions.promptForAccessibility()
         if accessibilityPermission != .granted {
             openAccessibilitySettings()
@@ -370,6 +376,18 @@ final class AppState: ObservableObject {
 
     private func showMessage(_ text: String, tone: MUKStatusMessage.Tone = .neutral) {
         lastMessage = MUKStatusMessage(text, tone: tone)
+    }
+
+    /// A grant left by a build with another signature shows as on in System Settings but is
+    /// refused, and switching it off and on keeps the old signature. Removing VoxKey's own
+    /// entry lets the prompt that follows create a fresh one.
+    private func resetStaleAccessibilityGrant() {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return }
+        let tccutil = Process()
+        tccutil.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        tccutil.arguments = ["reset", "Accessibility", bundleID]
+        guard (try? tccutil.run()) != nil else { return }
+        tccutil.waitUntilExit()
     }
 
     private func openAccessibilitySettings() {
