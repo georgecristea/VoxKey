@@ -46,6 +46,11 @@ LIB_DIR="$CONTENTS_DIR/lib"
 if [[ -d "$PRODUCTS_DIR/whisper.framework" ]]; then
     mkdir -p "$LIB_DIR"
     cp -R "$PRODUCTS_DIR/whisper.framework" "$LIB_DIR/"
+    # Newer SwiftPM universal builds only emit @loader_path, so add the rpath ourselves
+    # (before signing); without it dyld can't find whisper.framework and the app dies at launch.
+    if ! otool -l "$MACOS_DIR/$APP_NAME" | grep -q "@executable_path/../lib"; then
+        install_name_tool -add_rpath "@executable_path/../lib" "$MACOS_DIR/$APP_NAME"
+    fi
 fi
 
 if [[ -d "$BIN_DIR/VoxKey_VoxKey.bundle" ]]; then

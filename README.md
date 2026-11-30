@@ -18,7 +18,7 @@ Mac.
   [FluidAudio](https://github.com/FluidInference/FluidAudio)), or OpenAI Whisper via
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (Metal on Apple Silicon, CPU on Intel).
 - **Live preview** of what you're saying while you hold the key (Apple Silicon), with three speed
-  settings. Optionally **type as you speak**, so text appears in the target app while you talk.
+  settings, in a floating bubble next to your cursor. The final text is pasted when you let go.
 - **Works in any app.** The text is pasted at the cursor, and your previous clipboard comes back a
   moment later. Optionally send Return after the text, handy for chat boxes and terminals.
 - **Picks a model for your Mac.** First run recommends one based on your chip and preferred
