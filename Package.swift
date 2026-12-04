@@ -11,7 +11,7 @@ let package = Package(
         .executable(name: "VoxKey", targets: ["VoxKey"])
     ],
     dependencies: [
-        .package(url: "https://github.com/georgecristea/MacUtilityKit.git", from: "0.1.0"),
+        .package(url: "https://github.com/georgecristea/MacUtilityKit.git", branch: "main"),
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.15.4")
     ],
     targets: [
@@ -19,6 +19,7 @@ let package = Package(
             name: "VoxKey",
             dependencies: [
                 "MacUtilityKit",
+                .product(name: "MUKUpdater", package: "MacUtilityKit"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
                 "whisper"
             ]

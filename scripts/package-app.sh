@@ -53,6 +53,18 @@ if [[ -d "$PRODUCTS_DIR/whisper.framework" ]]; then
     fi
 fi
 
+# Sparkle (self-updates) lives in Contents/Frameworks. Its XPC services are only needed by sandboxed
+# apps, and Sparkle's documentation allows removing them otherwise.
+if [[ -d "$PRODUCTS_DIR/Sparkle.framework" ]]; then
+    mkdir -p "$CONTENTS_DIR/Frameworks"
+    ditto "$PRODUCTS_DIR/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
+    rm -rf "$CONTENTS_DIR/Frameworks/Sparkle.framework/Versions/B/XPCServices" \
+        "$CONTENTS_DIR/Frameworks/Sparkle.framework/XPCServices"
+    if ! otool -l "$MACOS_DIR/$APP_NAME" | grep -q "@executable_path/../Frameworks"; then
+        install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/$APP_NAME"
+    fi
+fi
+
 if [[ -d "$BIN_DIR/VoxKey_VoxKey.bundle" ]]; then
     cp -R "$BIN_DIR/VoxKey_VoxKey.bundle" "$RESOURCES_DIR/"
 elif [[ -d "$BIN_DIR/VoxKey_VoxKey.resources" ]]; then
@@ -89,7 +101,7 @@ if command -v codesign >/dev/null 2>&1; then
         echo "Accessibility grant on every rebuild. Run ./scripts/setup-signing.sh once." >&2
     fi
     echo "Signing with: $SIGN_IDENTITY"
-    codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_DIR" >/dev/null
+    "$ROOT_DIR/scripts/sign-app.sh" "$APP_DIR" "$SIGN_IDENTITY" "$ROOT_DIR/Packaging/VoxKey.entitlements"
 fi
 
 mkdir -p "$BUILD_ARTIFACT_DIR"

@@ -31,6 +31,9 @@ Sources/VoxKey/
   clipboard. Nothing is typed into the target app while the hotkey is held.
 - **DictationOverlayController** shows the live preview in a floating, non-activating bubble
   (near the caret, or low in the active window); **DictationOverlayLayout** is its pure geometry.
+- **Self-updates**: `MUKUpdater` (MacUtilityKit, Sparkle 2) checks daily, downloads in the background and
+  installs between dictations. `release.sh` publishes the update zip and `appcast.xml` with each release;
+  the EdDSA update key is in the login keychain (`SUPublicEDKey` in Info.plist).
 - **HardwareRecommender** picks the first-run model: Whisper Base on Intel, Parakeet v2 for
   English-only users on Apple Silicon, Parakeet v3 otherwise.
 

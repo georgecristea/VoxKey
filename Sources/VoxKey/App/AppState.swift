@@ -1,5 +1,6 @@
 import AppKit
 import MacUtilityKit
+import MUKUpdater
 import SwiftUI
 
 @MainActor
@@ -46,6 +47,8 @@ final class AppState: ObservableObject {
     @Published private(set) var dictationPaused: Bool
 
     let settings = AppSettings()
+    /// Self-updates (nil in demo mode).
+    var updater: MUKUpdater?
     let launchAtLoginManager = MUKLaunchAtLoginManager(label: "com.georgecristea.VoxKey")
     let engine = TranscriptionCoordinator()
     private let hardware = MUKHardware.current
