@@ -50,7 +50,8 @@ power the live preview. Intel Macs default to Whisper Base and have no live prev
 ### Download
 
 Get **VoxKey.dmg** from the [latest release](https://github.com/georgecristea/VoxKey/releases/latest)
-and drag VoxKey into Applications.
+and drag VoxKey into Applications. From then on it updates itself: it checks daily and installs new
+versions in the background, between dictations (Settings → Updates).
 
 ### Build from source
 

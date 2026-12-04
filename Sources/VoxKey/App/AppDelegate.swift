@@ -1,5 +1,6 @@
 import AppKit
 import MacUtilityKit
+import MUKUpdater
 import SwiftUI
 
 @MainActor
@@ -28,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let statusBarController = StatusBarController(appState: state)
         self.appState = state
         self.statusBarController = statusBarController
+        // Installs a downloaded update only between dictations.
+        state.updater = MUKUpdater(isIdle: { [weak state] in
+            guard let state else { return true }
+            return state.captureState != .recording && state.captureState != .transcribing
+        })
         dictationOverlay = DictationOverlayController(appState: state)
         state.start()
     }

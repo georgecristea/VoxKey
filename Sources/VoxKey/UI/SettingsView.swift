@@ -1,4 +1,5 @@
 import MacUtilityKit
+import MUKUpdater
 import SwiftUI
 
 struct SettingsView: View {
@@ -101,6 +102,11 @@ struct SettingsView: View {
                     Toggle("", isOn: sendEnterBinding)
                         .labelsHidden()
                         .toggleStyle(.switch)
+                }
+
+                if let updater = appState.updater {
+                    sectionHeader("Updates")
+                    MUKUpdateSettings(updater: updater)
                 }
 
                 sectionHeader("Engine")

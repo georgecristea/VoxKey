@@ -37,11 +37,7 @@ echo "Signing identity: $DEV_ID"
 CODE_SIGN_IDENTITY="$DEV_ID" "$ROOT_DIR/scripts/package-app.sh"
 
 # 2. Re-sign inside-out with hardened runtime + entitlements + secure timestamp.
-while IFS= read -r framework; do
-    codesign --force --options runtime --timestamp --sign "$DEV_ID" "$framework"
-done < <(find "$APP/Contents/lib" -maxdepth 1 -name "*.framework" -type d 2>/dev/null)
-codesign --force --options runtime --timestamp \
-    --entitlements "$ENTITLEMENTS" --sign "$DEV_ID" "$APP"
+"$ROOT_DIR/scripts/sign-app.sh" "$APP" "$DEV_ID" "$ENTITLEMENTS" --release
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 # 3. Notarize: submit a zip, wait for the verdict, staple the ticket onto the .app.
