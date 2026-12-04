@@ -61,7 +61,16 @@ fi
 
 if command -v codesign >/dev/null 2>&1; then
     SIGN_IDENTITY="${CODE_SIGN_IDENTITY:-}"
-    # Prefer the local self-signed certificate (scripts/setup-signing.sh): it never changes, so
+    # Developer ID first: the one identity that is the same on every Mac and in every release,
+    # so local and released builds share their permission grants.
+    if [[ -z "$SIGN_IDENTITY" ]]; then
+        SIGN_IDENTITY="$(
+            security find-identity -v -p codesigning |
+                sed -n 's/.*"\(Developer ID Application:.*\)".*/\1/p' |
+                head -n 1
+        )"
+    fi
+    # Otherwise prefer the local self-signed certificate (scripts/setup-signing.sh): it never changes, so
     # the Accessibility grant survives rebuilds. Apple Development certificates expire yearly.
     LOCAL_SIGN_NAME="${LOCAL_SIGN_NAME:-Local Code Signing}"
     if [[ -z "$SIGN_IDENTITY" ]] && security find-certificate -c "$LOCAL_SIGN_NAME" >/dev/null 2>&1; then

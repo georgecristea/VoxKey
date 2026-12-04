@@ -52,13 +52,6 @@ power the live preview. Intel Macs default to Whisper Base and have no live prev
 Get **VoxKey.dmg** from the [latest release](https://github.com/georgecristea/VoxKey/releases/latest)
 and drag VoxKey into Applications.
 
-The app isn't notarized by Apple yet, so macOS blocks the first launch. Open it once with
-**System Settings → Privacy & Security → Open Anyway**, or run:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/VoxKey.app
-```
-
 ### Build from source
 
 Requires macOS 14 or newer and Xcode 15+ (or the Xcode command line tools). Apple Silicon is
