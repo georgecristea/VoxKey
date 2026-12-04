@@ -33,6 +33,9 @@ hdiutil attach -nobrowse -readonly -mountpoint "$CHECK/mnt" "$DMG" >/dev/null
 trap 'hdiutil detach "$CHECK/mnt" >/dev/null 2>&1 || true; rm -rf "$CHECK"' EXIT
 APP="$CHECK/mnt/$APP_NAME.app"
 spctl --assess --type execute "$APP" || { echo "Gatekeeper rejects the app; not releasing." >&2; exit 1; }
+# spctl accepted 0.1.6, yet a downloaded copy got "Move to Bin": Apple's distribution check also
+# rejects load paths outside the bundle.
+syspolicy_check distribution "$APP" || { echo "The app fails Apple's distribution check; not releasing." >&2; exit 1; }
 "$APP/Contents/MacOS/$APP_NAME" --demo --snapshot "$CHECK/launch.png" &
 LAUNCH=$!
 for _ in $(seq 1 30); do [[ -s "$CHECK/launch.png" ]] && break; sleep 0.5; done
