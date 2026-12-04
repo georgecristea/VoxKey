@@ -63,8 +63,10 @@ Bundle id `com.georgecristea.VoxKey`. To test a cold-start grant flow:
 
 > TCC keys Accessibility to the code-signing identity — ad-hoc/dev re-signing on each rebuild
 > invalidates the grant ("granted-but-stale": the toggle shows on, the app is refused). Local
-> builds are therefore signed with a self-signed "Local Code Signing" certificate
-> (`scripts/setup-signing.sh`, run by `install.sh`); shipped builds need Developer ID.
+> builds are therefore signed with the Developer ID certificate (Deepdive Solna AB, team
+> `YB7T84U6VS`) when present, else a self-signed "Local Code Signing" certificate
+> (`scripts/setup-signing.sh`). Releases are Developer ID only and notarized: `scripts/release.sh`
+> runs `scripts/notarize.sh` (keychain profile `DeepDive`).
 
 ## Verifying a change
 
