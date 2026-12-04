@@ -65,6 +65,13 @@ if [[ -d "$PRODUCTS_DIR/Sparkle.framework" ]]; then
     fi
 fi
 
+# SwiftPM also adds the Xcode toolchain's Swift folder as an rpath, searched before ../lib. Gatekeeper
+# rejects a downloaded app that may load libraries from outside its bundle ("Move to Bin"), so drop it.
+otool -l "$MACOS_DIR/$APP_NAME" | awk '/LC_RPATH/{getline; getline; print $2}' | sort -u |
+    { grep '^/Applications/Xcode' || true; } | while read -r rpath; do
+        install_name_tool -delete_rpath "$rpath" "$MACOS_DIR/$APP_NAME"
+    done
+
 if [[ -d "$BIN_DIR/VoxKey_VoxKey.bundle" ]]; then
     cp -R "$BIN_DIR/VoxKey_VoxKey.bundle" "$RESOURCES_DIR/"
 elif [[ -d "$BIN_DIR/VoxKey_VoxKey.resources" ]]; then
