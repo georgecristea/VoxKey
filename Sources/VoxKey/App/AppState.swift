@@ -324,16 +324,18 @@ final class AppState: ObservableObject {
         let samples = await streamer.finish()
         do {
             let text: String
-            if samples.isEmpty {
+            // A quick tap: under 0.3 s of 16 kHz audio, which Parakeet refuses and nobody can speak in.
+            if samples.count < 4_800 {
                 text = ""
             } else {
                 let result = try await engine.transcribe(samples: samples, language: settings.dictationLanguage)
                 text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             partialText = ""
+            // Nothing said is not a problem: close the bubble quietly (a neutral message shows no notice).
             guard !text.isEmpty else {
+                showMessage("Nothing to paste.")
                 captureState = .idle
-                showMessage("No speech detected.", tone: .warning)
                 return
             }
             if isDictationTestActive {
