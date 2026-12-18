@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MacUtilityKit
 import MUKUpdater
 import SwiftUI
@@ -64,8 +65,12 @@ final class AppState: ObservableObject {
     /// Once per launch, so a second request can't wipe a grant the user is just switching on.
     private var didResetAccessibility = false
 
+    private var engineObserver: AnyCancellable?
+
     init() {
         dictationPaused = settings.dictationPaused
+        // Views observe AppState, so model status changes (downloads, loading) are passed on.
+        engineObserver = engine.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
 
     var selectedModel: SpeechModel {

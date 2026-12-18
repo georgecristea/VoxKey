@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MacUtilityKit
 
@@ -14,6 +15,17 @@ final class TranscriptionCoordinator: ObservableObject {
     let fluid = FluidAudioEngine()
     /// The whisper.cpp engine (Intel tier + verbatim option). Metal on Apple Silicon, CPU on Intel.
     let whisper = WhisperCppEngine(useGPU: MUKHardware.current.isAppleSilicon)
+
+    private var engineObservers: Set<AnyCancellable> = []
+
+    init() {
+        // Follow each engine as it works, so a download shows the moment it starts and as it goes.
+        for changes in [fluid.objectWillChange, whisper.objectWillChange] {
+            changes.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in MainActor.assumeIsolated { self?.merge() } }
+                .store(in: &engineObservers)
+        }
+    }
 
     private func isWhisper(_ id: String) -> Bool {
         SpeechModel.model(for: id)?.engine == .whisper

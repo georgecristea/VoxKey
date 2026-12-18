@@ -73,7 +73,11 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
         runtimeStatus.errorMessage = nil
         do {
             let models = try await AsrModels.downloadAndLoad(
-                to: modelDirectory(for: model.id), version: version(for: model.id))
+                to: modelDirectory(for: model.id), version: version(for: model.id),
+                progressHandler: { [weak self] progress in
+                    Task { @MainActor in self?.setDownloadProgress(progress.fractionCompleted, for: model.id) }
+                })
+            runtimeStatus.downloadProgress[model.id] = nil
             runtimeStatus.availability[model.id] = .downloaded
             // If the just-downloaded model is the selected one, keep it warm.
             if model.id == runtimeStatus.selectedModelID {
@@ -84,10 +88,18 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
                 runtimeStatus.loadedModelID = model.id
             }
         } catch {
+            runtimeStatus.downloadProgress[model.id] = nil
             runtimeStatus.availability[model.id] = .error
             runtimeStatus.errorMessage = error.localizedDescription
             setupMessage = error.localizedDescription
         }
+    }
+
+    /// In whole percent, so the popover redraws a hundred times per download at most.
+    private func setDownloadProgress(_ fraction: Double, for id: String) {
+        guard runtimeStatus.availability[id] == .downloading else { return }
+        let rounded = (fraction * 100).rounded(.down) / 100
+        if runtimeStatus.downloadProgress[id] != rounded { runtimeStatus.downloadProgress[id] = rounded }
     }
 
     func deleteModel(_ model: SpeechModel) async {
