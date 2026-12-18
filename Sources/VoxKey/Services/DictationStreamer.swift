@@ -16,6 +16,8 @@ final class DictationStreamer {
     private var manager: StreamingEouAsrManager?
     private var loadedChunkSize: StreamingChunkSize?
     private var microphone: MicrophoneCapture?
+    private var pressed = ContinuousClock.now
+    private var hasPreviewText = false
     private var previewTask: Task<Void, Never>?
     /// Changes whenever a wait for the last words is over or called off.
     private var tailID = 0
@@ -48,6 +50,8 @@ final class DictationStreamer {
     func start(completion: @escaping @MainActor (Error?) -> Void) {
         cancel()
         let pressed = ContinuousClock.now
+        self.pressed = pressed
+        hasPreviewText = false
         let microphone = MicrophoneCapture()
         self.microphone = microphone
         microphone.start { [weak self, log] error in
@@ -70,7 +74,12 @@ final class DictationStreamer {
             await manager.setPartialTranscriptCallback { text in
                 Task { @MainActor in
                     // A late partial must not show up in the next dictation.
-                    if self?.microphone === microphone { onPartial(text) }
+                    guard let self, self.microphone === microphone else { return }
+                    if !self.hasPreviewText {
+                        self.hasPreviewText = true
+                        self.log.info("First preview words \(self.pressed.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after the press")
+                    }
+                    onPartial(text)
                 }
             }
             var read = 0
