@@ -17,9 +17,9 @@ Mac.
 - **On-device speech recognition.** NVIDIA Parakeet on the Apple Neural Engine (via
   [FluidAudio](https://github.com/FluidInference/FluidAudio)), or OpenAI Whisper via
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (Metal on Apple Silicon, CPU on Intel).
-- **Live preview** of what you're saying while you hold the key (Apple Silicon), with three speed
-  settings, in a floating bubble next to your cursor. The final text is pasted when you let go. The
-  preview is English only; in other languages it is rough and the pasted text is what counts.
+- **Live preview** of what you're saying while you hold the key (Apple Silicon), in a floating
+  bubble next to your cursor, in the language you picked: all 25 languages, with English the
+  fastest (three speed settings). The final text is pasted when you let go.
 - **Works in any app.** The text is pasted at the cursor, and your previous clipboard comes back a
   moment later. Optionally send Return after the text, handy for chat boxes and terminals.
 - **Picks a model for your Mac.** First run recommends one based on your chip, with a guided setup
@@ -49,8 +49,9 @@ Models download on first use from Hugging Face into
 Parakeet v3 and v2 are replaced by Parakeet Ultra; if you already downloaded one, it stays in your
 list and keeps working.
 
-On Apple Silicon, a small streaming model (Parakeet Realtime EOU 120M) also downloads at launch to
-power the live preview. Intel Macs default to Whisper Base and have no live preview.
+On Apple Silicon, a streaming model also downloads to power the live preview: Parakeet Realtime
+EOU 120M for English, and Nemotron Unified ASR 0.6B (about 620 MB) the first time you pick another
+language or auto-detect. Intel Macs default to Whisper Base and have no live preview.
 
 ## Install
 
@@ -96,7 +97,7 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 ## How it works
 
 ```
-hotkey down ─► microphone (Core Audio), kept in memory ─► live preview (Parakeet EOU, streaming)
+hotkey down ─► microphone (Core Audio), kept in memory ─► live preview (Parakeet EOU for English, Nemotron Unified otherwise)
 hotkey up   ─► last word finishes (0.8 s at most) ─► full recording, 16 kHz mono ─► selected model (Parakeet / whisper.cpp) ─► paste at cursor (⌘V), restore clipboard
 ```
 
@@ -132,7 +133,8 @@ embedded whisper.framework), `scripts/make-dmg.sh`, `scripts/release.sh <tag>` (
 ## Acknowledgements
 
 - [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) speech models: TDT 0.6B v2/v3
-  and TDT-CTC 110M under CC-BY-4.0; Realtime EOU 120M under the NVIDIA Open Model License.
+  and TDT-CTC 110M under CC-BY-4.0; Realtime EOU 120M under the NVIDIA Open Model License;
+  [Nemotron Unified ASR 0.6B](https://huggingface.co/nvidia/nemotron-labs-unified-asr-0.6b) under OpenMDW-1.1.
   [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by moondream, trained further
   from TDT 0.6B v3, CC-BY-4.0. Core ML conversions by [FluidInference](https://huggingface.co/FluidInference).
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), Apache License 2.0.

@@ -2,6 +2,13 @@
 
 What changed for people using VoxKey, newest first.
 
+## 0.1.10 (2026-12-18)
+
+- **Live preview in your language.** The bubble now shows what you say in any of the 25
+  languages, not only English. Pick the language in Settings; the first time, VoxKey downloads a
+  preview model for it (about 620 MB). English keeps its own, faster preview. With auto-detect the
+  preview works too, but it needs a few words to catch a change of language.
+
 ## 0.1.9 (2026-12-18)
 
 - **Parakeet Ultra** is the new default model: the same 25 languages and speed as Parakeet v3, with

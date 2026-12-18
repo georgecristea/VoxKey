@@ -24,7 +24,9 @@ Sources/VoxKey/
   select/download, metering. UI observes it. The hotkey is a `MUKHotkeyEngine` (down →
   begin capture, up → end capture).
 - **DictationStreamer** opens the mic before anything else on hotkey down (models load while you
-  speak) and feeds the streaming Parakeet EOU 120M model for the live preview (Apple Silicon only).
+  speak) and feeds a streaming model for the live preview (Apple Silicon only): Parakeet EOU 120M
+  when the language is English, Nemotron Unified 0.6B (25 languages, words show 0.56 s after they
+  are said, 620 MB on first use) for any other language or auto-detect.
   On release it keeps recording until **SpeechTail** hears the last word end (0.8 s at most), then
   the full recording goes to the selected model through **TranscriptionCoordinator**.
 - **MicrophoneCapture** uses a Core Audio IOProc, not AVAudioEngine, which opened ~90 ms later and
