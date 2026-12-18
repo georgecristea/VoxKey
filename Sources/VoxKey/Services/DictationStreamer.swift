@@ -1,11 +1,12 @@
+import AVFoundation
 import FluidAudio
 import Foundation
 import OSLog
 
 /// Captures one dictation at a time. The microphone opens first and nothing waits in front of it;
-/// FluidAudio's low-latency Parakeet EOU model follows along for the live preview, and the whole
-/// recording goes to the selected model for the accurate final pass on release. The EOU model is
-/// loaded once and reused across dictations.
+/// a streaming model follows along for the live preview, and the whole recording goes to the
+/// selected model for the accurate final pass on release. The preview model is Parakeet EOU for
+/// English (fastest) and Nemotron Unified for the other languages; it is loaded once and reused.
 @MainActor
 final class DictationStreamer {
     /// How long after release to wait for the speaker to finish, at most.
@@ -13,8 +14,37 @@ final class DictationStreamer {
     /// The least audio, in seconds, handed to the live preview model at a time.
     private static let previewFeed = 0.02
 
-    private var manager: StreamingEouAsrManager?
-    private var loadedChunkSize: StreamingChunkSize?
+    /// The model behind the live preview.
+    private enum Preview {
+        case english(StreamingEouAsrManager)
+        case multilingual(StreamingUnifiedAsrManager)
+
+        func begin(onPartial: @escaping @Sendable (String) -> Void) async {
+            switch self {
+            case .english(let manager):
+                await manager.reset()
+                await manager.setPartialTranscriptCallback(onPartial)
+            case .multilingual(let manager):
+                try? await manager.reset()
+                await manager.setPartialTranscriptCallback(onPartial)
+            }
+        }
+
+        func feed(_ buffer: AVAudioPCMBuffer) async {
+            switch self {
+            case .english(let manager):
+                _ = try? await manager.process(audioBuffer: buffer)
+            case .multilingual(let manager):
+                try? await manager.appendAudio(buffer)
+                try? await manager.processBufferedAudio()
+            }
+        }
+    }
+
+    private var preview: Preview?
+    /// What `preview` was loaded for: the chunk size for English, the language otherwise.
+    private var loadedPreview: String?
+    private var preparing: Task<Void, Error>?
     private var microphone: MicrophoneCapture?
     private var pressed = ContinuousClock.now
     private var hasPreviewText = false
@@ -32,15 +62,43 @@ final class DictationStreamer {
         }
     }
 
-    /// Ensures the EOU streaming model for the requested latency is downloaded + loaded.
-    /// Idempotent — returns immediately if already loaded for that chunk size.
-    func prepare(chunkSizeMs: Int, modelsRoot: URL) async throws {
-        let chunkSize = Self.chunkSize(forMs: chunkSizeMs)
-        if manager != nil, loadedChunkSize == chunkSize { return }
-        let newManager = StreamingEouAsrManager(chunkSize: chunkSize)
-        try await newManager.loadModels(to: modelsRoot)
-        manager = newManager
-        loadedChunkSize = chunkSize
+    /// Ensures the preview model for this language is downloaded + loaded. For English that is
+    /// the EOU model at the requested latency; other languages (and auto-detect) get Nemotron
+    /// Unified, whose words show 0.56 s after they are said. Idempotent.
+    func prepare(chunkSizeMs: Int, language: String, modelsRoot: URL) async throws {
+        // One load at a time: a second one would find the first one's half-finished download,
+        // fail to load it and delete it.
+        while let preparing { _ = try? await preparing.value }
+        let wanted = Self.previewKey(chunkSizeMs: chunkSizeMs, language: language)
+        if preview != nil, loadedPreview == wanted { return }
+        let task = Task { () throws -> Preview in
+            if language == "en" {
+                let manager = StreamingEouAsrManager(chunkSize: Self.chunkSize(forMs: chunkSizeMs))
+                try await manager.loadModels(to: modelsRoot)
+                return .english(manager)
+            }
+            // 2 frames (160 ms) per step with 5 of look-ahead: the lowest-latency export.
+            let config = UnifiedConfig(
+                chunkFrames: 2, rightFrames: 5,
+                family: .nemotronMultilingual(NemotronUnifiedLanguage(rawValue: language) ?? .auto))
+            let manager = StreamingUnifiedAsrManager(config: config)
+            try await manager.loadModels(to: modelsRoot)
+            return .multilingual(manager)
+        }
+        preparing = Task { _ = try await task.value }
+        defer { preparing = nil }
+        preview = try await task.value
+        loadedPreview = wanted
+        log.info("Preview model ready for \(wanted, privacy: .public)")
+    }
+
+    /// True when the preview model for this language is the one in memory.
+    func isPrepared(chunkSizeMs: Int, language: String) -> Bool {
+        preview != nil && loadedPreview == Self.previewKey(chunkSizeMs: chunkSizeMs, language: language)
+    }
+
+    private static func previewKey(chunkSizeMs: Int, language: String) -> String {
+        language == "en" ? "en-\(chunkSizeMs)" : language
     }
 
     /// Input level right now, 0...1.
@@ -65,13 +123,12 @@ final class DictationStreamer {
     /// Feeds the recording so far, then the rest as it arrives, to the live preview model.
     /// Without that model (Intel) there is no preview.
     func startPreview(onPartial: @escaping @MainActor (String) -> Void) {
-        guard let manager, let microphone else { return }
+        guard let preview, let microphone else { return }
         let previous = previewTask
         previous?.cancel()
         previewTask = Task { [weak self] in
             await previous?.value  // one dictation at a time in the shared model
-            await manager.reset()
-            await manager.setPartialTranscriptCallback { text in
+            await preview.begin { text in
                 Task { @MainActor in
                     // A late partial must not show up in the next dictation.
                     guard let self, self.microphone === microphone else { return }
@@ -104,7 +161,7 @@ final class DictationStreamer {
                 waited += wait
                 longestWait = max(longestWait, wait)
                 if resampler == nil { resampler = Resampler(sampleRate: rate) }
-                if let buffer = resampler?.buffer(chunk) { _ = try? await manager.process(audioBuffer: buffer) }
+                if let buffer = resampler?.buffer(chunk) { await preview.feed(buffer) }
             }
             guard feeds > 0 else { return }
             self?.log.info(

@@ -130,8 +130,8 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
     func transcribe(samples: [Float], language: String) async throws -> TranscriptionResult {
         let manager = try await ensureLoaded()
         var decoderState = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-        // Only v3 and Ultra are multilingual; v2/110M are English-only, so force English there.
-        let isMultilingual = ["parakeet-v3", "parakeet-ultra"].contains(runtimeStatus.selectedModelID)
+        // v2/110M are English-only, so force English there.
+        let isMultilingual = SpeechModel.model(for: runtimeStatus.selectedModelID)?.multilingual ?? false
         let lang: Language? = isMultilingual
             ? (language == "auto" ? nil : Language(rawValue: language))
             : .english

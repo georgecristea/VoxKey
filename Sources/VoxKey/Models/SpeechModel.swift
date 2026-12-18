@@ -64,6 +64,9 @@ struct SpeechModel: Identifiable, Equatable {
         self.retired = retired
     }
 
+    /// Follows the language setting; the other models are English only.
+    var multilingual: Bool { ["parakeet-ultra", "parakeet-v3", "whisper-large-v3"].contains(id) }
+
     var downloadSizeLabel: String {
         ByteCountFormatter.string(fromByteCount: downloadSizeBytes, countStyle: .file)
     }

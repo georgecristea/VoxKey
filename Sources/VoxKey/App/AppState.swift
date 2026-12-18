@@ -122,7 +122,7 @@ final class AppState: ObservableObject {
             loadingModelID = nil
             // Warm the low-latency live-preview model (Neural Engine only).
             if hardware.isAppleSilicon {
-                try? await streamer.prepare(chunkSizeMs: settings.streamingLatencyMs, modelsRoot: modelsRoot())
+                try? await preparePreview()
             }
         }
         if !settings.hasCompletedSetup {
@@ -243,7 +243,7 @@ final class AppState: ObservableObject {
 
     private func beginPreview() async {
         guard hardware.isAppleSilicon else { return }
-        try? await streamer.prepare(chunkSizeMs: settings.streamingLatencyMs, modelsRoot: modelsRoot())
+        try? await preparePreview()
         // The user may have released the key while the model was loading.
         guard captureState == .recording else { return }
         streamer.startPreview { [weak self] text in self?.handlePartial(text) }
@@ -328,12 +328,30 @@ final class AppState: ObservableObject {
 
     func setStreamingLatencyMs(_ value: Int) {
         settings.setStreamingLatencyMs(value)
-        Task { try? await streamer.prepare(chunkSizeMs: value, modelsRoot: modelsRoot()) }
+        Task { try? await preparePreview() }
     }
 
     func setDictationLanguage(_ code: String) {
         settings.setDictationLanguage(code)
         showMessage("Language set to \(DictationLanguage.name(for: code)).")
+        Task { try? await preparePreview() }
+    }
+
+    /// Loads the live preview model for the language being dictated. English-only models keep
+    /// the English preview whatever the language setting says.
+    private func preparePreview() async throws {
+        guard hardware.isAppleSilicon else { return }
+        let language = selectedModel.multilingual ? settings.dictationLanguage : "en"
+        let chunk = settings.streamingLatencyMs
+        // The first time, the model for other languages is a 620 MB download: say so.
+        let announce = language != "en" && !streamer.isPrepared(chunkSizeMs: chunk, language: language)
+        if announce, captureState == .idle {
+            showMessage("Getting the live preview ready for \(DictationLanguage.name(for: language))…")
+        }
+        try await streamer.prepare(chunkSizeMs: chunk, language: language, modelsRoot: modelsRoot())
+        if announce, captureState == .idle {
+            showMessage("Live preview ready for \(DictationLanguage.name(for: language)).")
+        }
     }
 
     func quit() {

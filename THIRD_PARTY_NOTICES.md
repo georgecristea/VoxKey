@@ -24,6 +24,7 @@ choose from Hugging Face, and their own licenses apply.
 | NVIDIA Parakeet TDT 0.6B v3 (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml |
 | NVIDIA Parakeet TDT 0.6B v2 (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml |
 | NVIDIA Parakeet TDT-CTC 110M (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-ctc-110m-coreml |
+| NVIDIA Nemotron Unified ASR 0.6B (Core ML) | OpenMDW-1.1 | https://huggingface.co/FluidInference/nemotron-labs-unified-asr-0.6b-coreml |
 | NVIDIA Parakeet Realtime EOU 120M (Core ML) | NVIDIA Open Model License | https://huggingface.co/FluidInference/parakeet-realtime-eou-120m-coreml |
 | OpenAI Whisper (ggml conversions) | MIT | https://huggingface.co/ggerganov/whisper.cpp |
 
