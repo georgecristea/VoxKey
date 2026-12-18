@@ -37,6 +37,8 @@ struct SpeechModel: Identifiable, Equatable {
     let whisperFileName: String?
     /// Direct download URL for the whisper.cpp ggml model (nil for Parakeet).
     let whisperDownloadURL: URL?
+    /// No longer offered: listed only for people who already have it downloaded.
+    let retired: Bool
 
     init(
         id: String,
@@ -47,7 +49,8 @@ struct SpeechModel: Identifiable, Equatable {
         engine: SpeechEngineKind,
         sourceURL: URL,
         whisperFileName: String? = nil,
-        whisperDownloadURL: URL? = nil)
+        whisperDownloadURL: URL? = nil,
+        retired: Bool = false)
     {
         self.id = id
         self.displayName = displayName
@@ -58,6 +61,7 @@ struct SpeechModel: Identifiable, Equatable {
         self.sourceURL = sourceURL
         self.whisperFileName = whisperFileName
         self.whisperDownloadURL = whisperDownloadURL
+        self.retired = retired
     }
 
     var downloadSizeLabel: String {
@@ -66,21 +70,31 @@ struct SpeechModel: Identifiable, Equatable {
 
     static let catalog: [SpeechModel] = [
         SpeechModel(
+            id: "parakeet-ultra",
+            displayName: "Parakeet Ultra",
+            detail: "Multilingual — 25 European languages, including English. Neural Engine.",
+            downloadSizeBytes: 632_000_000,
+            tier: .fastHighQuality,
+            engine: .parakeet,
+            sourceURL: URL(string: "https://huggingface.co/FluidInference/parakeet-ultra-coreml")!),
+        SpeechModel(
             id: "parakeet-v3",
             displayName: "Parakeet v3",
-            detail: "Multilingual — 25 European languages, including English. Neural Engine.",
+            detail: "Multilingual, replaced by Parakeet Ultra: same languages and speed, less accurate.",
             downloadSizeBytes: 700_000_000,
             tier: .fastHighQuality,
             engine: .parakeet,
-            sourceURL: URL(string: "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml")!),
+            sourceURL: URL(string: "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml")!,
+            retired: true),
         SpeechModel(
             id: "parakeet-v2",
             displayName: "Parakeet v2",
-            detail: "English-only — leanest and fastest 0.6B. Neural Engine.",
+            detail: "English-only, replaced by Parakeet Ultra.",
             downloadSizeBytes: 650_000_000,
             tier: .balanced,
             engine: .parakeet,
-            sourceURL: URL(string: "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml")!),
+            sourceURL: URL(string: "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml")!,
+            retired: true),
         SpeechModel(
             id: "parakeet-110m",
             displayName: "Parakeet Lite (110M)",
@@ -131,7 +145,7 @@ struct SpeechModel: Identifiable, Equatable {
             whisperDownloadURL: URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin")!),
     ]
 
-    static let defaultID = "parakeet-v3"
+    static let defaultID = "parakeet-ultra"
 
     static func model(for id: String) -> SpeechModel? {
         catalog.first { $0.id == id }

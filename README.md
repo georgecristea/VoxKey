@@ -21,8 +21,8 @@ Mac.
   settings, in a floating bubble next to your cursor. The final text is pasted when you let go.
 - **Works in any app.** The text is pasted at the cursor, and your previous clipboard comes back a
   moment later. Optionally send Return after the text, handy for chat boxes and terminals.
-- **Picks a model for your Mac.** First run recommends one based on your chip and preferred
-  languages, with a guided setup for permissions and the download.
+- **Picks a model for your Mac.** First run recommends one based on your chip, with a guided setup
+  for permissions and the download.
 - **Language setting** for the multilingual models: English by default, auto-detect, or one of ten
   more languages.
 - Pause from the menu bar, launch at login, an in-app dictation test box.
@@ -34,13 +34,15 @@ Models download on first use from Hugging Face into
 
 | Model | Download | Languages | Engine |
 |-------|----------|-----------|--------|
-| Parakeet v3 (default) | ~700 MB | 25 European languages, incl. English | Neural Engine |
-| Parakeet v2 | ~650 MB | English | Neural Engine |
+| Parakeet Ultra (default) | ~630 MB | 25 European languages, incl. English | Neural Engine |
 | Parakeet Lite 110M | ~250 MB | English | Neural Engine |
 | Whisper Large v3 | 3.1 GB | multilingual | whisper.cpp |
 | Whisper Small | 466 MB | English | whisper.cpp |
 | Whisper Base | 148 MB | English (keeps fillers, verbatim) | whisper.cpp |
 | Whisper Tiny | 78 MB | English | whisper.cpp |
+
+Parakeet v3 and v2 are replaced by Parakeet Ultra; if you already downloaded one, it stays in your
+list and keeps working.
 
 On Apple Silicon, a small streaming model (Parakeet Realtime EOU 120M) also downloads at launch to
 power the live preview. Intel Macs default to Whisper Base and have no live preview.
@@ -125,8 +127,9 @@ embedded whisper.framework), `scripts/make-dmg.sh`, `scripts/release.sh <tag>` (
 ## Acknowledgements
 
 - [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) speech models: TDT 0.6B v2/v3
-  and TDT-CTC 110M under CC-BY-4.0; Realtime EOU 120M under the NVIDIA Open Model License. Core ML
-  conversions by [FluidInference](https://huggingface.co/FluidInference).
+  and TDT-CTC 110M under CC-BY-4.0; Realtime EOU 120M under the NVIDIA Open Model License.
+  [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by moondream, trained further
+  from TDT 0.6B v3, CC-BY-4.0. Core ML conversions by [FluidInference](https://huggingface.co/FluidInference).
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), Apache License 2.0.
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [OpenAI Whisper](https://github.com/openai/whisper)
   models, MIT License.

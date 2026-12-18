@@ -1,6 +1,6 @@
 import Foundation
 
-/// Curated spoken-language choices for the multilingual models (Parakeet v3, Whisper Large v3).
+/// Curated spoken-language choices for the multilingual models (Parakeet Ultra, Whisper Large v3).
 /// English-only models ignore this. "auto" lets the model detect the language (which can
 /// mis-fire on short clips — hence English is the default).
 enum DictationLanguage {

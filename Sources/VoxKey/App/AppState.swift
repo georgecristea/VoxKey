@@ -92,6 +92,10 @@ final class AppState: ObservableObject {
         if !SpeechModel.catalog.contains(where: { $0.id == settings.selectedModelID }) {
             settings.setSelectedModelID(SpeechModel.defaultID)
         }
+        // A retired model stays only while it is on disk; it can't be downloaded again.
+        if selectedModel.retired, !engine.fluid.isDownloaded(selectedModel.id) {
+            settings.setSelectedModelID(SpeechModel.defaultID)
+        }
         // On first run, auto-pick the model recommended for this Mac (unless the user has
         // already chosen something other than the default).
         if !settings.hasCompletedSetup, settings.selectedModelID == SpeechModel.defaultID {

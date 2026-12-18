@@ -39,8 +39,9 @@ Sources/VoxKey/
 - **Self-updates**: `MUKUpdater` (MacUtilityKit, Sparkle 2) checks daily, downloads in the background and
   installs between dictations. `release.sh` publishes the update zip and `appcast.xml` with each release;
   the EdDSA update key is in the login keychain (`SUPublicEDKey` in Info.plist).
-- **HardwareRecommender** picks the first-run model: Whisper Base on Intel, Parakeet v2 for
-  English-only users on Apple Silicon, Parakeet v3 otherwise.
+- **HardwareRecommender** picks the first-run model: Whisper Base on Intel, Parakeet Ultra on
+  Apple Silicon. Parakeet v3 and v2 are retired (`SpeechModel.retired`): listed and usable only
+  while already on disk, never offered for download.
 
 ## Shared package: MacUtilityKit
 
