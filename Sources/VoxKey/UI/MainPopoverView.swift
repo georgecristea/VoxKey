@@ -306,7 +306,11 @@ private struct ModelsSectionView: View {
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.tertiary)
             .padding(.top, 6)
-        ForEach(SpeechModel.catalog.filter { $0.engine == engine }) { model in
+        let status = appState.engine.runtimeStatus
+        // A retired model is listed only while it is on disk.
+        ForEach(SpeechModel.catalog.filter {
+            $0.engine == engine && (!$0.retired || status.availability(for: $0) == .downloaded)
+        }) { model in
             ModelRow(appState: appState, model: model)
         }
     }

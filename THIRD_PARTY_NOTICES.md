@@ -20,6 +20,7 @@ choose from Hugging Face, and their own licenses apply.
 
 | Model | License | Source |
 |-------|---------|--------|
+| Parakeet Ultra by moondream, from NVIDIA Parakeet TDT 0.6B v3 (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-ultra-coreml |
 | NVIDIA Parakeet TDT 0.6B v3 (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml |
 | NVIDIA Parakeet TDT 0.6B v2 (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml |
 | NVIDIA Parakeet TDT-CTC 110M (Core ML) | CC-BY-4.0 | https://huggingface.co/FluidInference/parakeet-tdt-ctc-110m-coreml |

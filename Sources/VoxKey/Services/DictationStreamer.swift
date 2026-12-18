@@ -1,29 +1,28 @@
-import AVFoundation
 import FluidAudio
 import Foundation
+import OSLog
 
-/// Drives real-time streaming dictation. A live microphone tap feeds FluidAudio's low-latency
-/// Parakeet EOU model for near-instant partial text (the live preview), while the raw audio is
-/// captured so the caller can run an accurate final pass with the full 0.6B Parakeet model on
-/// release (the "hybrid": snappy preview + accurate committed text). The EOU model is loaded
-/// once and reused across dictations.
+/// Captures one dictation at a time. The microphone opens first and nothing waits in front of it;
+/// FluidAudio's low-latency Parakeet EOU model follows along for the live preview, and the whole
+/// recording goes to the selected model for the accurate final pass on release. The EOU model is
+/// loaded once and reused across dictations.
 @MainActor
 final class DictationStreamer {
+    /// How long after release to wait for the speaker to finish, at most.
+    private static let maxTail = 0.8
+    /// The least audio, in seconds, handed to the live preview model at a time.
+    private static let previewFeed = 0.02
+
     private var manager: StreamingEouAsrManager?
     private var loadedChunkSize: StreamingChunkSize?
-
-    private var audioEngine: AVAudioEngine?
-    private let targetFormat = AVAudioFormat(
-        commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
-    private var converter: AVAudioConverter?
-
-    private var feedTask: Task<Void, Never>?
-    private var inputContinuation: AsyncStream<AVAudioPCMBuffer>.Continuation?
-    private var capturedSamples: [Float] = []
-    private var isRunning = false
-
-    private var onPartial: (@MainActor (String) -> Void)?
-    private var onLevel: (@MainActor (Double) -> Void)?
+    private var microphone: MicrophoneCapture?
+    private var pressed = ContinuousClock.now
+    private var hasPreviewText = false
+    private var previewTask: Task<Void, Never>?
+    /// Changes whenever a wait for the last words is over or called off.
+    private var tailID = 0
+    private var isCapturingTail = false
+    private let log = Logger(subsystem: "com.georgecristea.VoxKey", category: "capture")
 
     static func chunkSize(forMs milliseconds: Int) -> StreamingChunkSize {
         switch milliseconds {
@@ -44,161 +43,149 @@ final class DictationStreamer {
         loadedChunkSize = chunkSize
     }
 
-    func start(
-        onPartial: @escaping @MainActor (String) -> Void,
-        onLevel: @escaping @MainActor (Double) -> Void) async throws
-    {
-        // Never run two sessions over one engine; tear any prior one down first.
-        if isRunning { await cancel() }
+    /// Input level right now, 0...1.
+    var level: Double { microphone.map { Self.level($0.latest(seconds: 0.05)) } ?? 0 }
 
-        self.onPartial = onPartial
-        self.onLevel = onLevel
-        capturedSamples = []
-        // No EOU model (e.g. Intel / no Neural Engine) ⇒ capture-only, no live preview.
-        if let manager {
+    /// Opens the microphone and returns at once; audio is kept from its first sample.
+    func start(completion: @escaping @MainActor (Error?) -> Void) {
+        cancel()
+        let pressed = ContinuousClock.now
+        self.pressed = pressed
+        hasPreviewText = false
+        let microphone = MicrophoneCapture()
+        self.microphone = microphone
+        microphone.start { [weak self, log] error in
+            log.info("Microphone live \(pressed.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after the press")
+            Task { @MainActor in
+                if self?.microphone === microphone { completion(error) }
+            }
+        }
+    }
+
+    /// Feeds the recording so far, then the rest as it arrives, to the live preview model.
+    /// Without that model (Intel) there is no preview.
+    func startPreview(onPartial: @escaping @MainActor (String) -> Void) {
+        guard let manager, let microphone else { return }
+        let previous = previewTask
+        previous?.cancel()
+        previewTask = Task { [weak self] in
+            await previous?.value  // one dictation at a time in the shared model
             await manager.reset()
-            await manager.setPartialTranscriptCallback { [weak self] text in
-                Task { @MainActor in self?.onPartial?(text) }
+            await manager.setPartialTranscriptCallback { text in
+                Task { @MainActor in
+                    // A late partial must not show up in the next dictation.
+                    guard let self, self.microphone === microphone else { return }
+                    if !self.hasPreviewText {
+                        self.hasPreviewText = true
+                        let spoken = Self.speechStart(microphone.samples(), sampleRate: microphone.sampleRate)
+                            .map { "\(Int((microphone.duration - $0) * 1000)) ms" } ?? "unknown"
+                        self.log.info(
+                            "First preview words \(self.pressed.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after the press, \(spoken, privacy: .public) after speech began")
+                    }
+                    onPartial(text)
+                }
             }
-        }
-
-        let (stream, continuation) = AsyncStream<AVAudioPCMBuffer>.makeStream()
-        inputContinuation = continuation
-
-        // Fresh engine per session — reusing one across start/stop cycles is a known source of
-        // AVAudioEngine state corruption (and crashes when the mic gets wedged).
-        let engine = AVAudioEngine()
-        audioEngine = engine
-        let input = engine.inputNode
-        let inputFormat = input.outputFormat(forBus: 0)
-        converter = AVAudioConverter(from: inputFormat, to: targetFormat)
-
-        feedTask = Task { [weak self] in
-            guard let self else { return }
-            for await buffer in stream {
-                await self.consume(buffer)
+            var read = 0
+            var resampler: Resampler?
+            var feeds = 0
+            var waited = 0.0
+            var longestWait = 0.0
+            while !Task.isCancelled {
+                let chunk = microphone.samples(from: read)
+                let rate = microphone.sampleRate
+                // Audio waiting here is preview delay, so it goes to the model in small pieces.
+                guard Double(chunk.count) >= rate * Self.previewFeed else {
+                    try? await Task.sleep(for: .milliseconds(10))
+                    continue
+                }
+                read += chunk.count
+                let wait = Double(chunk.count) / rate * 1000
+                feeds += 1
+                waited += wait
+                longestWait = max(longestWait, wait)
+                if resampler == nil { resampler = Resampler(sampleRate: rate) }
+                if let buffer = resampler?.buffer(chunk) { _ = try? await manager.process(audioBuffer: buffer) }
             }
+            guard feeds > 0 else { return }
+            self?.log.info(
+                "Preview got audio \(feeds) times, \(Int(waited / Double(feeds))) ms old on average, \(Int(longestWait)) ms at most")
         }
-
-        input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
-            guard let self else { return }
-            let level = DictationStreamer.rms(buffer)
-            Task { @MainActor in self.onLevel?(level) }
-            if let copy = DictationStreamer.copy(buffer) {
-                self.inputContinuation?.yield(copy)
-            }
-        }
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            // A failed start must not leave a stale tap/stream that crashes the next attempt.
-            input.removeTap(onBus: 0)
-            audioEngine = nil
-            inputContinuation?.finish()
-            inputContinuation = nil
-            feedTask?.cancel()
-            feedTask = nil
-            isRunning = false
-            throw error
-        }
-        isRunning = true
     }
 
-    /// Stops capture and returns the captured 16 kHz mono samples for the accurate final pass.
+    /// After release: keeps recording until the last word is out. False when the key was pressed
+    /// again meanwhile (see `resume`) and the dictation goes on.
+    func captureTail() async -> Bool {
+        // A quick tap has no last word to wait for.
+        guard let microphone, microphone.duration >= 0.3 else { return true }
+        tailID += 1
+        let id = tailID
+        isCapturingTail = true
+        let released = ContinuousClock.now
+        repeat {
+            try? await Task.sleep(for: .milliseconds(30))
+            guard id == tailID else { return false }
+            if SpeechTail.hasEnded(microphone.latest(seconds: 10), sampleRate: microphone.sampleRate) { break }
+        } while released.duration(to: .now) < .seconds(Self.maxTail)
+        isCapturingTail = false
+        log.info("Recording ended \(released.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after release")
+        return true
+    }
+
+    /// The key is down again before the last words were in: carry on with the same dictation.
+    func resume() -> Bool {
+        guard isCapturingTail else { return false }
+        isCapturingTail = false
+        tailID += 1
+        return true
+    }
+
+    /// Stops capture and returns the recording as 16 kHz mono for the accurate final pass.
     func finish() async -> [Float] {
-        // Released before the mic started: capturedSamples still holds the previous dictation.
-        guard isRunning else { return [] }
-        isRunning = false
-        teardownAudio()
-        inputContinuation?.finish()
-        inputContinuation = nil
-        await feedTask?.value
-        feedTask = nil
-        _ = try? await manager?.finish()
-        return capturedSamples
+        guard let microphone else { return [] }
+        microphone.stop()
+        previewTask?.cancel()
+        self.microphone = nil  // nothing keeps the recording after this
+        let samples = microphone.samples()
+        let rate = microphone.sampleRate
+        return await Task.detached(priority: .userInitiated) {
+            Resampler(sampleRate: rate)?.convert(samples, isLast: true) ?? []
+        }.value
     }
 
-    func cancel() async {
-        guard isRunning else { return }
-        isRunning = false
-        teardownAudio()
-        inputContinuation?.finish()
-        inputContinuation = nil
-        await feedTask?.value
-        feedTask = nil
-        await manager?.reset()
-        capturedSamples = []
+    func cancel() {
+        microphone?.stop()
+        microphone = nil
+        previewTask?.cancel()
+        isCapturingTail = false
+        tailID += 1
     }
 
-    // MARK: Per-buffer processing (ordered)
-
-    private func consume(_ buffer: AVAudioPCMBuffer) async {
-        guard let buffer16k = resampleTo16k(buffer) else {
-            _ = try? await manager?.process(audioBuffer: buffer)
-            return
+    /// Where speech begins in a recording, in seconds: the first 60 ms that are clearly louder
+    /// than the room. For the timing log only.
+    private static func speechStart(_ samples: [Float], sampleRate: Double) -> Double? {
+        let size = Int(sampleRate * 0.02)
+        guard size > 0, samples.count >= size * 10 else { return nil }
+        let levels = stride(from: 0, to: samples.count - size + 1, by: size).map { start -> Float in
+            var sum: Float = 0
+            for i in start..<(start + size) { sum += samples[i] * samples[i] }
+            return 10 * log10(max(sum / Float(size), 1e-10))
         }
-        if let channel = buffer16k.floatChannelData {
-            capturedSamples.append(
-                contentsOf: UnsafeBufferPointer(start: channel[0], count: Int(buffer16k.frameLength)))
-        }
-        _ = try? await manager?.process(audioBuffer: buffer16k)
-    }
-
-    private func resampleTo16k(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard let converter else { return nil }
-        let ratio = targetFormat.sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
-        guard let output = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else {
-            return nil
-        }
-        var consumed = false
-        var error: NSError?
-        let status = converter.convert(to: output, error: &error) { _, inputStatus in
-            if consumed {
-                inputStatus.pointee = .noDataNow
-                return nil
-            }
-            consumed = true
-            inputStatus.pointee = .haveData
-            return buffer
-        }
-        guard status != .error, output.frameLength > 0 else { return nil }
-        return output
-    }
-
-    private func teardownAudio() {
-        guard let engine = audioEngine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        audioEngine = nil
-    }
-
-    nonisolated private static func rms(_ buffer: AVAudioPCMBuffer) -> Double {
-        guard let channelData = buffer.floatChannelData else { return 0 }
-        let frames = Int(buffer.frameLength)
-        guard frames > 0 else { return 0 }
-        let samples = channelData[0]
-        var sum: Float = 0
-        for i in 0..<frames { sum += samples[i] * samples[i] }
-        let rms = sqrt(sum / Float(frames))
-        let db = 20 * log10(max(rms, 1e-7))
-        let clamped = max(-55, min(0, db))
-        let normalized = (clamped + 55) / 55
-        return Double(pow(normalized, 1.5))
-    }
-
-    nonisolated private static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard
-            let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength),
-            let source = buffer.floatChannelData,
-            let destination = copy.floatChannelData
+        let heard = levels.filter { $0 > -99 }.sorted()
+        guard !heard.isEmpty else { return nil }
+        let room = heard[heard.count / 10]
+        let voice = heard[heard.count * 95 / 100]
+        guard voice - room > 10 else { return nil }
+        let threshold = room + (voice - room) * 0.35
+        guard let first = levels.indices.dropLast(2).first(where: { i in (i..<(i + 3)).allSatisfy { levels[$0] > threshold } })
         else { return nil }
-        copy.frameLength = buffer.frameLength
-        let bytes = Int(buffer.frameLength) * MemoryLayout<Float>.size
-        for channel in 0..<Int(buffer.format.channelCount) {
-            memcpy(destination[channel], source[channel], bytes)
-        }
-        return copy
+        return Double(first * size) / sampleRate
+    }
+
+    private static func level(_ samples: [Float]) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        let rms = sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
+        let db = 20 * log10(max(rms, 1e-7))
+        let normalized = (max(-55, min(0, db)) + 55) / 55
+        return Double(pow(normalized, 1.5))
     }
 }

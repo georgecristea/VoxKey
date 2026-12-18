@@ -40,12 +40,15 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
         isRunning = false
     }
 
+    func isDownloaded(_ id: String) -> Bool {
+        AsrModels.modelsExist(at: modelDirectory(for: id), version: version(for: id))
+    }
+
     func refreshStatus() async {
         for model in SpeechModel.catalog {
             // Don't clobber an in-flight download.
             if runtimeStatus.availability[model.id] == .downloading { continue }
-            let exists = AsrModels.modelsExist(at: modelDirectory(for: model.id), version: version(for: model.id))
-            runtimeStatus.availability[model.id] = exists ? .downloaded : .notDownloaded
+            runtimeStatus.availability[model.id] = isDownloaded(model.id) ? .downloaded : .notDownloaded
         }
         isRunning = true
     }
@@ -70,7 +73,11 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
         runtimeStatus.errorMessage = nil
         do {
             let models = try await AsrModels.downloadAndLoad(
-                to: modelDirectory(for: model.id), version: version(for: model.id))
+                to: modelDirectory(for: model.id), version: version(for: model.id),
+                progressHandler: { [weak self] progress in
+                    Task { @MainActor in self?.setDownloadProgress(progress.fractionCompleted, for: model.id) }
+                })
+            runtimeStatus.downloadProgress[model.id] = nil
             runtimeStatus.availability[model.id] = .downloaded
             // If the just-downloaded model is the selected one, keep it warm.
             if model.id == runtimeStatus.selectedModelID {
@@ -81,10 +88,18 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
                 runtimeStatus.loadedModelID = model.id
             }
         } catch {
+            runtimeStatus.downloadProgress[model.id] = nil
             runtimeStatus.availability[model.id] = .error
             runtimeStatus.errorMessage = error.localizedDescription
             setupMessage = error.localizedDescription
         }
+    }
+
+    /// In whole percent, so the popover redraws a hundred times per download at most.
+    private func setDownloadProgress(_ fraction: Double, for id: String) {
+        guard runtimeStatus.availability[id] == .downloading else { return }
+        let rounded = (fraction * 100).rounded(.down) / 100
+        if runtimeStatus.downloadProgress[id] != rounded { runtimeStatus.downloadProgress[id] = rounded }
     }
 
     func deleteModel(_ model: SpeechModel) async {
@@ -115,8 +130,8 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
     func transcribe(samples: [Float], language: String) async throws -> TranscriptionResult {
         let manager = try await ensureLoaded()
         var decoderState = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
-        // Only v3 is multilingual; v2/110M are English-only, so force English there.
-        let isMultilingual = runtimeStatus.selectedModelID == "parakeet-v3"
+        // Only v3 and Ultra are multilingual; v2/110M are English-only, so force English there.
+        let isMultilingual = ["parakeet-v3", "parakeet-ultra"].contains(runtimeStatus.selectedModelID)
         let lang: Language? = isMultilingual
             ? (language == "auto" ? nil : Language(rawValue: language))
             : .english
@@ -165,6 +180,7 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
         switch id {
         case "parakeet-v2": return "parakeet-tdt-0.6b-v2"
         case "parakeet-110m": return "parakeet-tdt-ctc-110m"
+        case "parakeet-ultra": return "parakeet-ultra"
         default: return "parakeet-tdt-0.6b-v3"
         }
     }
@@ -190,6 +206,7 @@ final class FluidAudioEngine: ObservableObject, TranscriptionEngine {
         switch id {
         case "parakeet-v2": return .v2
         case "parakeet-110m": return .tdtCtc110m
+        case "parakeet-ultra": return .ultra
         default: return .v3
         }
     }

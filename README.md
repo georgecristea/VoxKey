@@ -18,14 +18,19 @@ Mac.
   [FluidAudio](https://github.com/FluidInference/FluidAudio)), or OpenAI Whisper via
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (Metal on Apple Silicon, CPU on Intel).
 - **Live preview** of what you're saying while you hold the key (Apple Silicon), with three speed
-  settings, in a floating bubble next to your cursor. The final text is pasted when you let go.
+  settings, in a floating bubble next to your cursor. The final text is pasted when you let go. The
+  preview is English only; in other languages it is rough and the pasted text is what counts.
 - **Works in any app.** The text is pasted at the cursor, and your previous clipboard comes back a
   moment later. Optionally send Return after the text, handy for chat boxes and terminals.
-- **Picks a model for your Mac.** First run recommends one based on your chip and preferred
-  languages, with a guided setup for permissions and the download.
-- **Language setting** for the multilingual models: English by default, auto-detect, or one of ten
-  more languages.
+- **Picks a model for your Mac.** First run recommends one based on your chip, with a guided setup
+  for permissions and the download.
+- **25 languages.** Parakeet Ultra covers English and 24 more European languages (Bulgarian,
+  Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian,
+  Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish,
+  Swedish, Ukrainian). Pick one in Settings, or let VoxKey detect it.
 - Pause from the menu bar, launch at login, an in-app dictation test box.
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Models
 
@@ -34,13 +39,15 @@ Models download on first use from Hugging Face into
 
 | Model | Download | Languages | Engine |
 |-------|----------|-----------|--------|
-| Parakeet v3 (default) | ~700 MB | 25 European languages, incl. English | Neural Engine |
-| Parakeet v2 | ~650 MB | English | Neural Engine |
+| Parakeet Ultra (default) | ~630 MB | 25 European languages, incl. English | Neural Engine |
 | Parakeet Lite 110M | ~250 MB | English | Neural Engine |
 | Whisper Large v3 | 3.1 GB | multilingual | whisper.cpp |
 | Whisper Small | 466 MB | English | whisper.cpp |
 | Whisper Base | 148 MB | English (keeps fillers, verbatim) | whisper.cpp |
 | Whisper Tiny | 78 MB | English | whisper.cpp |
+
+Parakeet v3 and v2 are replaced by Parakeet Ultra; if you already downloaded one, it stays in your
+list and keeps working.
 
 On Apple Silicon, a small streaming model (Parakeet Realtime EOU 120M) also downloads at launch to
 power the live preview. Intel Macs default to Whisper Base and have no live preview.
@@ -89,14 +96,14 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 ## How it works
 
 ```
-hotkey down ─► AVAudioEngine tap, 16 kHz mono in memory ─► live preview (Parakeet EOU, streaming)
-hotkey up   ─► full buffer ─► selected model (Parakeet / whisper.cpp) ─► paste at cursor (⌘V), restore clipboard
+hotkey down ─► microphone (Core Audio), kept in memory ─► live preview (Parakeet EOU, streaming)
+hotkey up   ─► last word finishes (0.8 s at most) ─► full recording, 16 kHz mono ─► selected model (Parakeet / whisper.cpp) ─► paste at cursor (⌘V), restore clipboard
 ```
 
 ```
 Sources/VoxKey/
   App/       AppDelegate, AppState (capture lifecycle, permissions, models), AppSettings
-  Services/  DictationStreamer, TranscriptionCoordinator, FluidAudioEngine, WhisperCppEngine,
+  Services/  DictationStreamer, MicrophoneCapture, SpeechTail, Resampler, TranscriptionCoordinator, FluidAudioEngine, WhisperCppEngine,
              HardwareRecommender, PasteInjector, AppPaths
   Models/    SpeechModel (catalog), DictationLanguage
   UI/        StatusBarController, MainPopoverView, SettingsView, OnboardingWindowController, AboutView
@@ -110,6 +117,7 @@ toolkit behind this app, [ClipVault](https://github.com/georgecristea/ClipVault)
 
 ```sh
 swift build            # compile
+swift test             # unit tests
 swift run              # build and launch (dev only)
 ./scripts/install.sh   # package, install to /Applications, relaunch
 .build/debug/VoxKey --demo --snapshot out.png   # render a sample popover to a PNG; starts nothing
@@ -124,8 +132,9 @@ embedded whisper.framework), `scripts/make-dmg.sh`, `scripts/release.sh <tag>` (
 ## Acknowledgements
 
 - [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) speech models: TDT 0.6B v2/v3
-  and TDT-CTC 110M under CC-BY-4.0; Realtime EOU 120M under the NVIDIA Open Model License. Core ML
-  conversions by [FluidInference](https://huggingface.co/FluidInference).
+  and TDT-CTC 110M under CC-BY-4.0; Realtime EOU 120M under the NVIDIA Open Model License.
+  [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by moondream, trained further
+  from TDT 0.6B v3, CC-BY-4.0. Core ML conversions by [FluidInference](https://huggingface.co/FluidInference).
 - [FluidAudio](https://github.com/FluidInference/FluidAudio), Apache License 2.0.
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and [OpenAI Whisper](https://github.com/openai/whisper)
   models, MIT License.

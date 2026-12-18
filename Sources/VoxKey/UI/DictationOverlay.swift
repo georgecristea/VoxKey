@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MacUtilityKit
+import OSLog
 import SwiftUI
 
 /// Floating bubble that shows the live transcript while dictating. It never takes focus or
@@ -15,6 +16,7 @@ final class DictationOverlayController {
     private var hideTask: Task<Void, Never>?
     /// Invalidates a pending caret lookup when the dictation it belongs to is over.
     private var session = 0
+    private let log = Logger(subsystem: "com.georgecristea.VoxKey", category: "overlay")
 
     init(appState: AppState) {
         self.appState = appState
@@ -52,6 +54,7 @@ final class DictationOverlayController {
         panel.orderOut(nil)
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let pressed = ContinuousClock.now
         Task {
             var found: (caret: CGRect?, window: CGRect?) = (nil, nil)
             if let pid, pid != ProcessInfo.processInfo.processIdentifier {
@@ -59,10 +62,13 @@ final class DictationOverlayController {
                     DictationOverlayLayout.locate(pid: pid, primaryHeight: primaryHeight)
                 }.value
             }
+            let located = pressed.duration(to: .now)
             guard current == session,
                 appState.captureState == .recording || appState.captureState == .transcribing
             else { return }
             present(caret: found.caret, window: found.window)
+            log.info(
+                "Bubble up \(pressed.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after the press, \(located.formatted(.units(allowed: [.milliseconds])), privacy: .public) of it finding the caret (\(found.caret == nil ? "not found" : "found", privacy: .public))")
         }
     }
 

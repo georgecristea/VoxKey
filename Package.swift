@@ -24,6 +24,7 @@ let package = Package(
                 "whisper"
             ]
         ),
+        .testTarget(name: "VoxKeyTests", dependencies: ["VoxKey"]),
         // Prebuilt whisper.cpp xcframework (universal arm64 + x86_64) — the CPU engine
         // for Intel Macs and the optional verbatim-Whisper engine on Apple Silicon.
         .binaryTarget(
