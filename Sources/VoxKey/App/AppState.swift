@@ -58,6 +58,8 @@ final class AppState: ObservableObject {
     private let streamer = DictationStreamer()
     private var onboardingWindowController: OnboardingWindowController?
     private var meterTask: Task<Void, Never>?
+    /// Loads the selected model while the user is already speaking.
+    private var warmTask: Task<Void, Never>?
     private var recordingStart: Date?
     /// Once per launch, so a second request can't wipe a grant the user is just switching on.
     private var didResetAccessibility = false
@@ -142,7 +144,7 @@ final class AppState: ObservableObject {
 
     func stop() {
         hotkeyEngine?.stop()
-        Task { await self.streamer.cancel() }
+        streamer.cancel()
         engine.stop()
     }
 
@@ -186,8 +188,13 @@ final class AppState: ObservableObject {
     }
 
     func beginCapture() {
-        // A press during the final pass would be overwritten by that pass finishing.
-        guard !dictationPaused, captureState != .transcribing else { return }
+        guard !dictationPaused else { return }
+        if captureState == .transcribing {
+            // Pressed again while the last words were still coming in: same dictation.
+            // A press during the final pass itself would be overwritten by that pass finishing.
+            if streamer.resume() { captureState = .recording }
+            return
+        }
         refreshPermissions()
         guard microphonePermission == .granted else {
             captureState = .error
@@ -202,47 +209,51 @@ final class AppState: ObservableObject {
             return
         }
 
+        // Before anything else: whatever is said until the microphone is live is lost.
+        streamer.start { [weak self] error in self?.microphoneStarted(error) }
         partialText = ""
         isListening = false
         captureState = .recording
         startMetering()
         lastMessage = MUKStatusMessage("Listening… release \(hotkeyLabel) to paste.")
-        Task { await beginStreaming() }
+        warmTask = Task { await engine.warmSelectedModel() }
+        Task { await beginPreview() }
     }
 
-    private func beginStreaming() async {
-        do {
-            await engine.warmSelectedModel()  // ensure the final model (Parakeet or Whisper) is loaded
-            if hardware.isAppleSilicon {
-                try? await streamer.prepare(chunkSizeMs: settings.streamingLatencyMs, modelsRoot: modelsRoot())
-            }
-            try await streamer.start(
-                onPartial: { [weak self] text in self?.handlePartial(text) },
-                onLevel: { [weak self] level in self?.inputLevel = level })
-            // The user may have released the key while models were loading.
-            if captureState != .recording {
-                await streamer.cancel()
-            } else {
-                isListening = true
-            }
-        } catch {
+    private func microphoneStarted(_ error: Error?) {
+        guard captureState == .recording else { return }
+        if let error {
+            streamer.cancel()
             stopMetering()
             captureState = .error
             showMessage(error.localizedDescription, tone: .error)
+        } else {
+            isListening = true
         }
+    }
+
+    private func beginPreview() async {
+        guard hardware.isAppleSilicon else { return }
+        try? await streamer.prepare(chunkSizeMs: settings.streamingLatencyMs, modelsRoot: modelsRoot())
+        // The user may have released the key while the model was loading.
+        guard captureState == .recording else { return }
+        streamer.startPreview { [weak self] text in self?.handlePartial(text) }
     }
 
     func endCapture() {
         guard captureState == .recording else { return }
-        stopMetering()
         captureState = .transcribing
-        Task { await finishStreaming() }
+        Task {
+            guard await streamer.captureTail() else { return }  // pressed again
+            stopMetering()
+            await finishStreaming()
+        }
     }
 
     func cancelCapture() {
         stopMetering()
         partialText = ""
-        Task { await streamer.cancel() }
+        streamer.cancel()
         captureState = .idle
         showMessage("Recording canceled.")
     }
@@ -328,6 +339,7 @@ final class AppState: ObservableObject {
             if samples.count < 4_800 {
                 text = ""
             } else {
+                await warmTask?.value
                 let result = try await engine.transcribe(samples: samples, language: settings.dictationLanguage)
                 text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
@@ -366,6 +378,7 @@ final class AppState: ObservableObject {
                 guard let self else { return }
                 if let start = self.recordingStart {
                     self.recordingElapsed = Date().timeIntervalSince(start)
+                    self.inputLevel = self.streamer.level
                 }
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }

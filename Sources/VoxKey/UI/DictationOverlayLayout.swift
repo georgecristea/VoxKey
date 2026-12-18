@@ -5,7 +5,7 @@ import Foundation
 /// Where the dictation bubble goes and how much of a long transcript it renders. Pure geometry
 /// and text, in Cocoa screen coordinates (origin bottom-left).
 enum DictationOverlayLayout {
-    static let maxWidth: CGFloat = 520
+    static let maxWidth: CGFloat = 1040
     static let maxHeight: CGFloat = 320
     private static let caretGap: CGFloat = 10
     private static let margin: CGFloat = 12

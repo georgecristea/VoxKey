@@ -89,14 +89,14 @@ Found a security problem? See [SECURITY.md](SECURITY.md).
 ## How it works
 
 ```
-hotkey down ─► AVAudioEngine tap, 16 kHz mono in memory ─► live preview (Parakeet EOU, streaming)
-hotkey up   ─► full buffer ─► selected model (Parakeet / whisper.cpp) ─► paste at cursor (⌘V), restore clipboard
+hotkey down ─► microphone (Core Audio), kept in memory ─► live preview (Parakeet EOU, streaming)
+hotkey up   ─► last word finishes (0.8 s at most) ─► full recording, 16 kHz mono ─► selected model (Parakeet / whisper.cpp) ─► paste at cursor (⌘V), restore clipboard
 ```
 
 ```
 Sources/VoxKey/
   App/       AppDelegate, AppState (capture lifecycle, permissions, models), AppSettings
-  Services/  DictationStreamer, TranscriptionCoordinator, FluidAudioEngine, WhisperCppEngine,
+  Services/  DictationStreamer, MicrophoneCapture, SpeechTail, Resampler, TranscriptionCoordinator, FluidAudioEngine, WhisperCppEngine,
              HardwareRecommender, PasteInjector, AppPaths
   Models/    SpeechModel (catalog), DictationLanguage
   UI/        StatusBarController, MainPopoverView, SettingsView, OnboardingWindowController, AboutView
@@ -110,6 +110,7 @@ toolkit behind this app, [ClipVault](https://github.com/georgecristea/ClipVault)
 
 ```sh
 swift build            # compile
+swift test             # unit tests
 swift run              # build and launch (dev only)
 ./scripts/install.sh   # package, install to /Applications, relaunch
 .build/debug/VoxKey --demo --snapshot out.png   # render a sample popover to a PNG; starts nothing

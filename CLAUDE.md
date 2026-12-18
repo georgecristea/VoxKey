@@ -12,7 +12,8 @@ SwiftUI + AppKit menu bar app (`LSUIElement`, no Dock icon). Pure Swift, no Pyth
 ```
 Sources/VoxKey/
   App/         AppDelegate, AppState (central ObservableObject), AppSettings, VoxKeyMain
-  Services/    DictationStreamer (mic tap + live preview), TranscriptionCoordinator (engine routing),
+  Services/    DictationStreamer (one dictation: mic + live preview), MicrophoneCapture (Core Audio),
+               SpeechTail (has the speaker finished?), Resampler, TranscriptionCoordinator (engine routing),
                TranscriptionEngine (protocol), FluidAudioEngine (Parakeet, Neural Engine),
                WhisperCppEngine (whisper.cpp, Metal/CPU), HardwareRecommender, PasteInjector, AppPaths
   UI/          StatusBarController, MainPopoverView, SettingsView, OnboardingWindowController, AboutView
@@ -22,9 +23,13 @@ Sources/VoxKey/
 - **AppState** orchestrates everything: capture lifecycle, transcription, permissions, model
   select/download, metering. UI observes it. The hotkey is a `MUKHotkeyEngine` (down →
   begin capture, up → end capture).
-- **DictationStreamer** taps the mic with AVAudioEngine, resamples to 16 kHz mono in memory, and
-  feeds the streaming Parakeet EOU 120M model for the live preview (Apple Silicon only). On release
-  the full buffer goes to the selected model through **TranscriptionCoordinator**.
+- **DictationStreamer** opens the mic before anything else on hotkey down (models load while you
+  speak) and feeds the streaming Parakeet EOU 120M model for the live preview (Apple Silicon only).
+  On release it keeps recording until **SpeechTail** hears the last word end (0.8 s at most), then
+  the full recording goes to the selected model through **TranscriptionCoordinator**.
+- **MicrophoneCapture** uses a Core Audio IOProc, not AVAudioEngine, which opened ~90 ms later and
+  dropped up to 100 ms at the end. Each dictation logs both times:
+  `/usr/bin/log stream --info --predicate 'subsystem == "com.georgecristea.VoxKey"'`.
 - **StatusBarController** owns the `NSStatusItem` + a single `.transient` `NSPopover` hosting
   `MainPopoverView`. Settings and About are **in-popover screens**, not separate windows.
 - **PasteInjector** synthesizes ⌘V via `CGEvent` (requires Accessibility) and restores the previous
