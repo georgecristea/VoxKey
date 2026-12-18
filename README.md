@@ -18,14 +18,19 @@ Mac.
   [FluidAudio](https://github.com/FluidInference/FluidAudio)), or OpenAI Whisper via
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (Metal on Apple Silicon, CPU on Intel).
 - **Live preview** of what you're saying while you hold the key (Apple Silicon), with three speed
-  settings, in a floating bubble next to your cursor. The final text is pasted when you let go.
+  settings, in a floating bubble next to your cursor. The final text is pasted when you let go. The
+  preview is English only; in other languages it is rough and the pasted text is what counts.
 - **Works in any app.** The text is pasted at the cursor, and your previous clipboard comes back a
   moment later. Optionally send Return after the text, handy for chat boxes and terminals.
 - **Picks a model for your Mac.** First run recommends one based on your chip, with a guided setup
   for permissions and the download.
-- **Language setting** for the multilingual models: English by default, auto-detect, or one of ten
-  more languages.
+- **25 languages.** Parakeet Ultra covers English and 24 more European languages (Bulgarian,
+  Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian,
+  Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish,
+  Swedish, Ukrainian). Pick one in Settings, or let VoxKey detect it.
 - Pause from the menu bar, launch at login, an in-app dictation test box.
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Models
 

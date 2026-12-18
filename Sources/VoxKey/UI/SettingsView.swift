@@ -35,7 +35,7 @@ struct SettingsView: View {
 
                 MUKSettingsRow(
                     title: "Language",
-                    detail: "Spoken language for multilingual models (Parakeet Ultra, Whisper Large).",
+                    detail: "For the pasted text, with Parakeet Ultra or Whisper Large. The live preview is English only.",
                     systemImage: "globe")
                 {
                     Picker("", selection: dictationLanguageBinding) {
