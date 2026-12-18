@@ -2,7 +2,7 @@
 
 What changed for people using VoxKey, newest first.
 
-## Unreleased
+## 0.1.9 (2026-12-18)
 
 - **Parakeet Ultra** is the new default model: the same 25 languages and speed as Parakeet v3, with
   fewer mistakes, most of all outside English. Parakeet v3 and v2 are no longer offered; if you

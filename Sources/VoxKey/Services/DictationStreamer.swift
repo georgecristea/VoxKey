@@ -77,7 +77,10 @@ final class DictationStreamer {
                     guard let self, self.microphone === microphone else { return }
                     if !self.hasPreviewText {
                         self.hasPreviewText = true
-                        self.log.info("First preview words \(self.pressed.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after the press")
+                        let spoken = Self.speechStart(microphone.samples(), sampleRate: microphone.sampleRate)
+                            .map { "\(Int((microphone.duration - $0) * 1000)) ms" } ?? "unknown"
+                        self.log.info(
+                            "First preview words \(self.pressed.duration(to: .now).formatted(.units(allowed: [.milliseconds])), privacy: .public) after the press, \(spoken, privacy: .public) after speech began")
                     }
                     onPartial(text)
                 }
@@ -155,6 +158,27 @@ final class DictationStreamer {
         previewTask?.cancel()
         isCapturingTail = false
         tailID += 1
+    }
+
+    /// Where speech begins in a recording, in seconds: the first 60 ms that are clearly louder
+    /// than the room. For the timing log only.
+    private static func speechStart(_ samples: [Float], sampleRate: Double) -> Double? {
+        let size = Int(sampleRate * 0.02)
+        guard size > 0, samples.count >= size * 10 else { return nil }
+        let levels = stride(from: 0, to: samples.count - size + 1, by: size).map { start -> Float in
+            var sum: Float = 0
+            for i in start..<(start + size) { sum += samples[i] * samples[i] }
+            return 10 * log10(max(sum / Float(size), 1e-10))
+        }
+        let heard = levels.filter { $0 > -99 }.sorted()
+        guard !heard.isEmpty else { return nil }
+        let room = heard[heard.count / 10]
+        let voice = heard[heard.count * 95 / 100]
+        guard voice - room > 10 else { return nil }
+        let threshold = room + (voice - room) * 0.35
+        guard let first = levels.indices.dropLast(2).first(where: { i in (i..<(i + 3)).allSatisfy { levels[$0] > threshold } })
+        else { return nil }
+        return Double(first * size) / sampleRate
     }
 
     private static func level(_ samples: [Float]) -> Double {
